@@ -3,7 +3,7 @@
 Part of the constitution; see [README.md](README.md) for how these
 documents fit together.
 
-Status as of 2026-08-18. Phase 0 records what already exists; later phases are
+Status as of 2026-12-08. Phase 0 records what already exists; later phases are
 ordered by what unblocks the most downstream work, not by size.
 
 ## Phase 0 — Shipped
@@ -147,6 +147,15 @@ built on a developer machine records a version it was not built against.
       StrongSORT would reuse the BoTSORT Re-ID path; it has no row in the
       benchmark table in `docs/Tracking_Algorithms.md`, because the Roboflow
       suite does not implement it.
+- [ ] **SAM 3.1 native video tracker.** A `--tracker=SAM3` batch mode that runs
+      Meta's SAM 3.1 detector + Object Multiplex tracker natively through
+      TensorRT, with no Python at runtime and no external detector. It adds a
+      `BaseVideoTracker` seam separate from `BaseTracker`, behind
+      `NEURIPLO_TRACK_WITH_SAM3` (default `OFF`). Scope is one text prompt,
+      boxes out, masks internal, offline clips, one GPU. The
+      [packet](2026-12-08-sam3-video-tracker/requirements.md) fixes the details;
+      its Group 0 is a hard export-feasibility gate because no published
+      TensorRT export of the 3.1 video loop exists.
 - [ ] **Decide what the mask cue is worth.** Measured for the first time on
       2026-09-22 ([2026-08-20-evaluation](2026-08-20-evaluation/validation.md)):
       the cue changes the tracking result on 43.8% / 56.7% / 71.1% of frames at
