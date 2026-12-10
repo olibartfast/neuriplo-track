@@ -1,6 +1,5 @@
 #include "Sam3Wrapper.hpp"
 
-#include <neuriplo/tasks/core/opencv_interop.hpp>
 #include <stdexcept>
 
 Sam3Wrapper::Sam3Wrapper(const TrackConfig &config, std::unique_ptr<tracking::MaskPropagator> propagator)
@@ -13,7 +12,7 @@ Sam3Wrapper::~Sam3Wrapper() = default;
 
 namespace {
 
-void requireFrame(const cv::Mat &frame) {
+void requireFrame(const neuriplo_tasks::Image &frame) {
     if (frame.empty()) {
         throw std::invalid_argument(
             "Sam3Wrapper::update needs the frame pixels: SAM3 propagates masks, it does not predict boxes");
@@ -22,7 +21,8 @@ void requireFrame(const cv::Mat &frame) {
 
 sam3::DetectionBox toDetectionBox(const neuriplo_tasks::Detection &detection) {
     sam3::DetectionBox box;
-    box.box = cv::Rect_<float>(neuriplo_tasks::toCvRect(detection.bbox));
+    box.box = tracking::RectF{static_cast<float>(detection.bbox.x), static_cast<float>(detection.bbox.y),
+                              static_cast<float>(detection.bbox.width), static_cast<float>(detection.bbox.height)};
     box.score = detection.class_confidence;
     box.class_id = static_cast<int>(detection.class_id);
     return box;
@@ -51,7 +51,7 @@ std::vector<TrackedObject> toTrackedObjects(const std::vector<sam3::TrackBox> &t
 } // namespace
 
 std::vector<TrackedObject> Sam3Wrapper::update(const std::vector<neuriplo_tasks::Detection> &detections,
-                                               const cv::Mat &frame) {
+                                               const neuriplo_tasks::Image &frame) {
     requireFrame(frame);
 
     std::vector<sam3::DetectionBox> detections_to_track;
@@ -66,7 +66,7 @@ std::vector<TrackedObject> Sam3Wrapper::update(const std::vector<neuriplo_tasks:
 }
 
 std::vector<TrackedObject> Sam3Wrapper::update(const std::vector<neuriplo_tasks::InstanceSegmentation> &segmentations,
-                                               const cv::Mat &frame) {
+                                               const neuriplo_tasks::Image &frame) {
     requireFrame(frame);
 
     std::vector<sam3::DetectionBox> detections_to_track;

@@ -15,17 +15,17 @@
 //         last observations of the tracks that stayed unmatched.
 //
 #pragma once
+#include "Geometry.hpp"
 #include "MaskOverlap.hpp"
 #include "OCSortKalmanTracker.hpp"
 
 #include <memory>
-#include <opencv2/core/types.hpp>
 #include <vector>
 
 namespace ocsort {
 
 struct DetectionBox {
-    cv::Rect_<float> box;
+    tracking::RectF box;
     float score{};
     int class_id{};
     tracking::MaskRegion mask; // empty unless the detector is a segmentation model
@@ -33,7 +33,7 @@ struct DetectionBox {
 
 struct TrackBox {
     int id{};
-    cv::Rect_<float> box;
+    tracking::RectF box;
     float score{};
     int class_id{};
 };
@@ -48,7 +48,7 @@ class OCSort {
   private:
     // First association: IoU plus the OCM direction-consistency term.
     void associateWithMomentum(const std::vector<DetectionBox> &detections,
-                               const std::vector<cv::Rect_<float>> &predictions, std::vector<int> &detection_for_track,
+                               const std::vector<tracking::RectF> &predictions, std::vector<int> &detection_for_track,
                                std::vector<bool> &detection_matched) const;
 
     // OCR: leftover detections against the last observations of unmatched tracks.

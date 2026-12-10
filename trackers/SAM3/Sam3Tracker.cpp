@@ -17,13 +17,13 @@ namespace {
 // valid pairing just because the solver has to assign min(rows, cols) pairs.
 constexpr double kUnmatchableCost = 1e6;
 
-float boxIoU(const cv::Rect_<float> &a, const cv::Rect_<float> &b) {
-    const float intersection = (a & b).area();
+float boxIoU(const tracking::RectF &a, const tracking::RectF &b) {
+    const float intersection = tracking::intersectionArea(a, b);
     const float uni = a.area() + b.area() - intersection;
     return uni > 1e-6f ? intersection / uni : 0.0f;
 }
 
-bool isUsableBox(const cv::Rect_<float> &box) {
+bool isUsableBox(const tracking::RectF &box) {
     return std::isfinite(box.x) && std::isfinite(box.y) && std::isfinite(box.width) && std::isfinite(box.height) &&
            box.width > 0.0f && box.height > 0.0f;
 }
@@ -49,7 +49,8 @@ int Sam3Tracker::effectiveCapacity() const {
     return std::min(max_objects_, propagator_capacity);
 }
 
-std::vector<TrackBox> Sam3Tracker::update(const std::vector<DetectionBox> &detections, const cv::Mat &frame) {
+std::vector<TrackBox> Sam3Tracker::update(const std::vector<DetectionBox> &detections,
+                                          const neuriplo_tasks::Image &frame) {
     // 1. Propagate every live object onto this frame.
     const std::vector<tracking::PropagatedMask> propagated = propagator_->propagate(frame);
     std::unordered_map<int, const tracking::PropagatedMask *> by_id;
@@ -95,7 +96,7 @@ std::vector<TrackBox> Sam3Tracker::update(const std::vector<DetectionBox> &detec
 
         for (size_t i = 0; i < track_indices.size(); ++i) {
             const Track &track = tracks_[track_indices[i]];
-            const cv::Rect_<float> track_box(track.mask.bounds());
+            const tracking::RectF track_box = track.mask.bounds();
             for (size_t j = 0; j < dets.size(); ++j) {
                 // The mask cue rides on top of the box overlap between the
                 // propagated mask's box and the detection box, so a pair where
@@ -130,7 +131,7 @@ std::vector<TrackBox> Sam3Tracker::update(const std::vector<DetectionBox> &detec
         }
         Track &track = tracks_[i];
         const DetectionBox &detection = dets[static_cast<size_t>(detection_for_track[i])];
-        const cv::Rect_<float> propagated_box(track.mask.bounds());
+        const tracking::RectF propagated_box = track.mask.bounds();
         if (boxIoU(propagated_box, detection.box) < reprompt_iou_) {
             propagator_->reprompt(track.prop_id, detection.box, frame);
         }
@@ -187,9 +188,7 @@ std::vector<TrackBox> Sam3Tracker::update(const std::vector<DetectionBox> &detec
         }
         TrackBox track_box;
         track_box.id = track.prop_id + 1;
-        const cv::Rect bounds = track.mask.bounds();
-        track_box.box = cv::Rect_<float>(static_cast<float>(bounds.x), static_cast<float>(bounds.y),
-                                         static_cast<float>(bounds.width), static_cast<float>(bounds.height));
+        track_box.box = track.mask.bounds();
         track_box.score = track.score;
         track_box.class_id = track.class_id;
         output.push_back(track_box);

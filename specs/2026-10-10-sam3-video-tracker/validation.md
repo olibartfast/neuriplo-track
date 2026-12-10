@@ -67,7 +67,7 @@ All driven by `ScriptedPropagator`; none needs weights or video.
       `mask_iou_weight = 0`.
 - [ ] **Class filter.** Detections of untracked classes never reach
       `addObject`.
-- [ ] **Empty frame is an error.** `update` with an empty `cv::Mat` throws
+- [ ] **Empty frame is an error.** `update` with an empty `neuriplo_tasks::Image` throws
       `std::invalid_argument`.
 - [ ] **No detections, no objects.** An empty detection vector on every frame
       produces no `addObject` and no output.

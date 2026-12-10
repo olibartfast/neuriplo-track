@@ -170,7 +170,7 @@ their own `MaskPropagator`.
    Silently degrading to a slower path or evicting a live object would both
    change identities in ways a user cannot see.
 8. **The frame is mandatory.** Like BoTSORT, this tracker cannot run without
-   pixels. An empty `cv::Mat` is an `std::invalid_argument`, not a silent
+   pixels. An empty `neuriplo_tasks::Image` is an `std::invalid_argument`, not a silent
    no-op.
 9. **Reuse the association cost already in the repo.** Box IoU blended with
    `maskIoU` by `mask_iou_weight` is the cost OC-SORT and C-BIoU use. A third

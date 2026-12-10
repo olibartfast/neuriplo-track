@@ -17,17 +17,16 @@
 // arbiter of what exists, the propagator the arbiter of where it is.
 //
 #pragma once
+#include "Geometry.hpp"
 #include "MaskPropagator.hpp"
 
 #include <memory>
-#include <opencv2/core/mat.hpp>
-#include <opencv2/core/types.hpp>
 #include <vector>
 
 namespace sam3 {
 
 struct DetectionBox {
-    cv::Rect_<float> box;
+    tracking::RectF box;
     float score{};
     int class_id{};
     tracking::MaskRegion mask; // empty unless the detector is a segmentation model
@@ -35,7 +34,7 @@ struct DetectionBox {
 
 struct TrackBox {
     int id{};
-    cv::Rect_<float> box;
+    tracking::RectF box;
     float score{};
     int class_id{};
 };
@@ -61,7 +60,7 @@ class Sam3Tracker {
 
     // Advances one frame. The frame pixels are mandatory: without them there
     // is nothing to propagate onto.
-    std::vector<TrackBox> update(const std::vector<DetectionBox> &detections, const cv::Mat &frame);
+    std::vector<TrackBox> update(const std::vector<DetectionBox> &detections, const neuriplo_tasks::Image &frame);
 
   private:
     struct Track {

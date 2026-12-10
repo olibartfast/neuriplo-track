@@ -7,6 +7,7 @@
 // births, presence-gated output, occlusion loss, drift re-prompting, capacity,
 // both update() overloads, class filtering and configuration.
 //
+#include "CvImage.hpp"
 #include "OCSortWrapper.hpp"
 #include "Sam3Wrapper.hpp"
 #include "ScriptedPropagator.hpp"
@@ -14,7 +15,6 @@
 
 #include <cmath>
 #include <memory>
-#include <neuriplo/tasks/core/opencv_interop.hpp>
 #include <opencv2/core.hpp>
 #include <set>
 #include <stdexcept>
@@ -27,7 +27,9 @@ namespace {
 constexpr int kFrameWidth = 240;
 constexpr int kFrameHeight = 200;
 
-cv::Mat makeFrame() { return cv::Mat(kFrameHeight, kFrameWidth, CV_8UC3, cv::Scalar::all(0)); }
+neuriplo_tasks::Image makeFrame() {
+    return neuriplo_tasks::Image(kFrameWidth, kFrameHeight, 3, neuriplo_tasks::PixelType::UInt8);
+}
 
 neuriplo_tasks::Detection makeDetection(float x, float y, float width, float height, float confidence, int class_id) {
     neuriplo_tasks::Detection detection;
@@ -51,7 +53,7 @@ neuriplo_tasks::InstanceSegmentation makeSegmentation(const cv::Rect &box, const
     if (foreground.width > 0 && foreground.height > 0) {
         full(foreground & cv::Rect(0, 0, kFrameWidth, kFrameHeight)).setTo(255);
     }
-    segmentation.mask = neuriplo_tasks::fromCvMat(full);
+    segmentation.mask = tracking::toImageMatrix(full);
     segmentation.mask_height = kFrameHeight;
     segmentation.mask_width = kFrameWidth;
     return segmentation;
@@ -97,7 +99,7 @@ void testBirthAndIdentity() {
         {{0, {40.0f, 100.0f, 60.0f, 60.0f}}},
         {{0, {45.0f, 100.0f, 60.0f, 60.0f}}},
     });
-    const cv::Mat frame = makeFrame();
+    const neuriplo_tasks::Image frame = makeFrame();
 
     int reported_id = -1;
     for (int step = 0; step < 6; ++step) {
@@ -133,7 +135,7 @@ void testMinHitsGatesOutput() {
         {{0, {30.0f, 100.0f, 60.0f, 60.0f}}},
         {{0, {35.0f, 100.0f, 60.0f, 60.0f}}},
     });
-    const cv::Mat frame = makeFrame();
+    const neuriplo_tasks::Image frame = makeFrame();
 
     for (int step = 0; step < 4; ++step) {
         const std::vector<neuriplo_tasks::Detection> detections = {
@@ -178,7 +180,7 @@ bool runSam3SwapSequence(float mask_iou_weight) {
     int tall_id_first = -1;
     int tall_id_last = -1;
     int full_frames = 0;
-    const cv::Mat frame = makeFrame();
+    const neuriplo_tasks::Image frame = makeFrame();
     for (int step = 0; step < 14; ++step) {
         const bool swapped = (step % 2) == 1;
         const int tall_x = swapped ? 130 : 100;
@@ -228,7 +230,7 @@ void testBoxOnlyLosesTheSwap() {
     OCSortWrapper ocsort(baseConfigForComparison());
     int tall_id_first = -1;
     int tall_id_last = -1;
-    const cv::Mat frame = makeFrame();
+    const neuriplo_tasks::Image frame = makeFrame();
     for (int step = 0; step < 14; ++step) {
         const bool swapped = (step % 2) == 1;
         const int tall_x = swapped ? 130 : 100;
@@ -261,7 +263,7 @@ void testAbsentResumes() {
         script.push_back({{0, {20.0f + 5.0f * frame, 100.0f, 60.0f, 60.0f}, gap ? 0.0f : 1.0f}});
     }
     harness.spy->setScript(script);
-    const cv::Mat frame = makeFrame();
+    const neuriplo_tasks::Image frame = makeFrame();
 
     int id_before = -1;
     int id_after = -1;
@@ -310,7 +312,7 @@ void testAbsentTooLongIsLost() {
         }
     }
     harness.spy->setScript(script);
-    const cv::Mat frame = makeFrame();
+    const neuriplo_tasks::Image frame = makeFrame();
 
     int id_before = -1;
     int id_after = -1;
@@ -350,7 +352,7 @@ void testUnsupportedMaskletsDie() {
         script.push_back({{0, {20.0f, 100.0f, 60.0f, 60.0f}, 1.0f}});
     }
     harness.spy->setScript(script);
-    const cv::Mat frame = makeFrame();
+    const neuriplo_tasks::Image frame = makeFrame();
 
     bool reported_while_unsupported = false;
     bool reported_after_removal = false;
@@ -412,7 +414,7 @@ void testDriftReprompts() {
         {{0, {100.0f, 100.0f, 60.0f, 60.0f}}},
         {{0, {100.0f, 100.0f, 60.0f, 60.0f}}},
     });
-    const cv::Mat frame = makeFrame();
+    const neuriplo_tasks::Image frame = makeFrame();
 
     // Shifted 30px: box IoU is 1/3, inside [iou_threshold, reprompt_iou).
     const std::vector<std::vector<neuriplo_tasks::Detection>> sequences = {
@@ -457,7 +459,7 @@ void testCapacityRespected() {
         {{0, {20.0f, 100.0f, 60.0f, 60.0f}}, {1, {100.0f, 100.0f, 60.0f, 60.0f}}},
         {{0, {20.0f, 100.0f, 60.0f, 60.0f}}, {1, {100.0f, 100.0f, 60.0f, 60.0f}}},
     });
-    const cv::Mat frame = makeFrame();
+    const neuriplo_tasks::Image frame = makeFrame();
 
     const std::vector<neuriplo_tasks::Detection> detections = {makeDetection(20, 100, 60, 60, 0.9f, 0),
                                                                makeDetection(100, 100, 60, 60, 0.9f, 0),
@@ -485,7 +487,7 @@ void testBothOverloads() {
     };
     plain.spy->setScript(script);
     masked.spy->setScript(script);
-    const cv::Mat frame = makeFrame();
+    const neuriplo_tasks::Image frame = makeFrame();
 
     for (int step = 0; step < 6; ++step) {
         const cv::Rect box(20 + 5 * step, 100, 60, 60);
@@ -506,7 +508,7 @@ void testBothOverloads() {
 void testClassFilter() {
     Harness harness(sam3Config());
     harness.spy->setScript({{}, {}, {}});
-    const cv::Mat frame = makeFrame();
+    const neuriplo_tasks::Image frame = makeFrame();
 
     for (int step = 0; step < 3; ++step) {
         const std::vector<neuriplo_tasks::Detection> detections = {makeDetection(20, 100, 60, 60, 0.9f, 7)};
@@ -518,7 +520,7 @@ void testClassFilter() {
     bool threw_detections = false;
     try {
         harness.tracker->update(std::vector<neuriplo_tasks::Detection>{makeDetection(20, 100, 60, 60, 0.9f, 0)},
-                                cv::Mat());
+                                neuriplo_tasks::Image{});
     } catch (const std::invalid_argument &) {
         threw_detections = true;
     }
@@ -528,7 +530,7 @@ void testClassFilter() {
     try {
         const std::vector<neuriplo_tasks::InstanceSegmentation> segmentations = {
             makeSegmentation({20, 100, 60, 60}, {20, 100, 60, 60}, 0.9f, 0)};
-        harness.tracker->update(segmentations, cv::Mat());
+        harness.tracker->update(segmentations, neuriplo_tasks::Image{});
     } catch (const std::invalid_argument &) {
         threw_segmentations = true;
     }
@@ -539,7 +541,7 @@ void testClassFilter() {
 void testNoDetectionsNoObjects() {
     Harness harness(sam3Config());
     harness.spy->setScript({{}, {}, {}});
-    const cv::Mat frame = makeFrame();
+    const neuriplo_tasks::Image frame = makeFrame();
 
     for (int step = 0; step < 3; ++step) {
         CHECK(harness.tracker->update(std::vector<neuriplo_tasks::Detection>{}, frame).empty());

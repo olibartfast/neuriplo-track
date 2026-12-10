@@ -2,20 +2,18 @@
 // Sort.h: SORT(Simple Online and Realtime Tracking) Class Declaration
 //
 #pragma once
+#include "Geometry.hpp"
 #include "Hungarian.hpp"
 #include "KalmanTracker.hpp"
-#include "opencv2/highgui/highgui.hpp"
-#include "opencv2/video/tracking.hpp"
 
 #include <iomanip> // to format image names using setw() and setfill()
-#include <opencv2/core/types.hpp>
 #include <set>
 #include <vector>
 
 // definition of a tracking bbox
 struct TrackingBox {
     int id;
-    cv::Rect_<float> box;
+    tracking::RectF box;
 };
 
 // This class represents the internel state of individual tracked objects observed as bounding box.

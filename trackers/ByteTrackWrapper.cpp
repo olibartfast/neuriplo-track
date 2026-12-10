@@ -14,7 +14,7 @@ ByteTrackWrapper::ByteTrackWrapper(const TrackConfig &config) : BaseTracker(conf
 ByteTrackWrapper::~ByteTrackWrapper() = default;
 
 std::vector<TrackedObject> ByteTrackWrapper::update(const std::vector<neuriplo_tasks::Detection> &detections,
-                                                    const cv::Mat &frame) {
+                                                    const neuriplo_tasks::Image &frame) {
     static_cast<void>(frame);
 
     std::vector<TrackedObject> tracksOutput;

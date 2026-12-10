@@ -46,7 +46,7 @@ Optional flags: `BUILD_ONLY_LIB=ON` (trackers library only), `WERROR=ON` (strict
 
 ## Architecture
 
-- **BaseTracker** (`include/BaseTracker.hpp`): abstract interface; `update(detections, frame)` returns `TrackedObject` vectors. A second `update` overload takes `neuriplo_tasks::InstanceSegmentation`; its default slices to `Detection` and delegates, so only mask-aware trackers override it. Note `update({})` is ambiguous — name the vector type.
+- **BaseTracker** (`include/BaseTracker.hpp`): abstract interface; `update(detections, frame)` returns `TrackedObject` vectors, and `frame` is `const neuriplo_tasks::Image&`, not `cv::Mat`, so tracker headers stay OpenCV-free. The app converts once at the video boundary (`trackers/common/CvImage.hpp`); BoTSORT converts back only inside its wrapper. A second `update` overload takes `neuriplo_tasks::InstanceSegmentation`; its default slices to `Detection` and delegates, so only mask-aware trackers override it. Note `update({})` is ambiguous — name the vector type.
 - **Evaluation** (`app/inc/MotFile.hpp`, `MultiObjectTrackingApp::replayDetections`):
   `--mot_output` writes MOTChallenge rows; `--save_detections` captures the
   detections the tracker saw (after class filtering, which is what makes a
@@ -91,13 +91,15 @@ Presets need CMake >= 3.25; the project itself still builds with 3.20 and a
 plain `cmake -S . -B build`. Role boundaries, delegation packets and the attempt
 log are in [specs/orchestration.md](specs/orchestration.md).
 
-Seven suites: `trackers` (tracker behaviour against scripted `Detection`
-sequences), `mask_overlap` (the mask-IoU primitive), `track_config` (CLI →
-`TrackConfig` resolution), `mot_file` (MOTChallenge read/write round trip),
-`eval_options` (evaluation flag combinations), `replay` (the real binary
-replaying a hand-written detection file), and `utils`. They need no weights and
-no video. `-DNEURIPLO_TRACK_BUILD_TESTS=OFF` skips building them.
-When adding tracker logic, add a case to `tests/test_trackers.cpp`.
+Eight suites: `trackers` (tracker behaviour against scripted `Detection`
+sequences), `mask_overlap` (the mask-IoU primitive), `sam3` (the SAM 3 loop
+against a scripted `MaskPropagator`), `track_config` (CLI → `TrackConfig`
+resolution), `mot_file` (MOTChallenge read/write round trip), `eval_options`
+(evaluation flag combinations), `replay` (the real binary replaying a
+hand-written detection file), and `utils`. They need no weights and no video.
+`-DNEURIPLO_TRACK_BUILD_TESTS=OFF` skips building them. When adding tracker
+logic, add a case to `tests/test_trackers.cpp`; the SAM 3 seam has its own
+`tests/test_sam3.cpp`.
 
 CI (`.github/workflows/ci.yml`): Release build with Ninja on ubuntu-24.04; separate job with `WERROR=ON`. Markdown-only changes do not trigger CI.
 

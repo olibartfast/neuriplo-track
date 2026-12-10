@@ -7,6 +7,7 @@
 //
 #include "ByteTrackWrapper.hpp"
 #include "CBIoUWrapper.hpp"
+#include "CvImage.hpp"
 #include "OCSortWrapper.hpp"
 #include "SortWrapper.hpp"
 #include "test_util.hpp"
@@ -14,7 +15,6 @@
 #include <functional>
 #include <map>
 #include <memory>
-#include <neuriplo/tasks/core/opencv_interop.hpp>
 #include <opencv2/core.hpp>
 #include <set>
 #include <string>
@@ -252,7 +252,7 @@ neuriplo_tasks::InstanceSegmentation makeSegmentation(const cv::Rect &box, const
     if (foreground.width > 0 && foreground.height > 0) {
         full(foreground & cv::Rect(0, 0, kMaskFrameWidth, kMaskFrameHeight)).setTo(255);
     }
-    segmentation.mask = neuriplo_tasks::fromCvMat(full);
+    segmentation.mask = tracking::toImageMatrix(full);
     segmentation.mask_height = kMaskFrameHeight;
     segmentation.mask_width = kMaskFrameWidth;
     return segmentation;

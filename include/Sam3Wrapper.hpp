@@ -23,8 +23,8 @@ class Sam3Wrapper : public BaseTracker {
     ~Sam3Wrapper() override;
 
     std::vector<TrackedObject> update(const std::vector<neuriplo_tasks::Detection> &detections,
-                                      const cv::Mat &frame = cv::Mat()) override;
+                                      const neuriplo_tasks::Image &frame = {}) override;
 
     std::vector<TrackedObject> update(const std::vector<neuriplo_tasks::InstanceSegmentation> &segmentations,
-                                      const cv::Mat &frame = cv::Mat()) override;
+                                      const neuriplo_tasks::Image &frame = {}) override;
 };

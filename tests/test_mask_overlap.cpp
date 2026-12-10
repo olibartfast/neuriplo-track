@@ -1,10 +1,10 @@
 //
 // Binary-mask overlap: hand-computed cases.
 //
+#include "CvImage.hpp"
 #include "MaskOverlap.hpp"
 #include "test_util.hpp"
 
-#include <neuriplo/tasks/core/opencv_interop.hpp>
 #include <opencv2/core.hpp>
 
 namespace {
@@ -24,7 +24,7 @@ neuriplo_tasks::InstanceSegmentation makeSegmentation(const cv::Rect &box, const
     if (foreground.width > 0 && foreground.height > 0) {
         full(foreground).setTo(255);
     }
-    segmentation.mask = neuriplo_tasks::fromCvMat(full);
+    segmentation.mask = tracking::toImageMatrix(full);
     segmentation.mask_height = kFrameHeight;
     segmentation.mask_width = kFrameWidth;
     return segmentation;
@@ -77,6 +77,26 @@ void testNonIntersectingBounds() {
 }
 
 // Cropping to the bounding box must not change the answer.
+// The cv::Mat boundary adapter must preserve geometry, type and pixels in both
+// directions; every mask and every BoTSORT frame goes through it.
+void testCvImageRoundTrip() {
+    cv::Mat source(3, 4, CV_8UC3);
+    source.setTo(cv::Scalar(1, 2, 3));
+
+    const neuriplo_tasks::Image image = tracking::toImage(source);
+    CHECK(image.width() == 4);
+    CHECK(image.height() == 3);
+    CHECK(image.channels() == 3);
+    CHECK(image.pixelType() == neuriplo_tasks::PixelType::UInt8);
+
+    const cv::Mat round_trip = tracking::toCvMat(image);
+    CHECK(round_trip.type() == source.type());
+    CHECK(cv::norm(source, round_trip, cv::NORM_INF) == 0.0);
+
+    CHECK(tracking::toImage(cv::Mat()).empty());
+    CHECK(tracking::toCvMat(neuriplo_tasks::Image{}).empty());
+}
+
 void testCroppingIsLossless() {
     const cv::Rect box_a(10, 10, 40, 40);
     const cv::Rect box_b(30, 10, 40, 40);
@@ -109,6 +129,7 @@ int main() {
     testHalfOverlap();
     testEmptyMask();
     testNonIntersectingBounds();
+    testCvImageRoundTrip();
     testCroppingIsLossless();
     return test_util::summary("mask_overlap");
 }
