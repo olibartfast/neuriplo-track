@@ -1,7 +1,5 @@
 #include "CBIoUWrapper.hpp"
 
-#include <neuriplo/tasks/core/opencv_interop.hpp>
-
 CBIoUWrapper::CBIoUWrapper(const TrackConfig &config)
     : BaseTracker(config),
       tracker_(std::make_unique<cbiou::CBIoUTracker>(config.max_age, config.min_hits, config.iou_threshold,
@@ -14,7 +12,8 @@ namespace {
 
 cbiou::DetectionBox toDetectionBox(const neuriplo_tasks::Detection &detection) {
     cbiou::DetectionBox box;
-    box.box = cv::Rect_<float>(neuriplo_tasks::toCvRect(detection.bbox));
+    box.box = tracking::RectF{static_cast<float>(detection.bbox.x), static_cast<float>(detection.bbox.y),
+                              static_cast<float>(detection.bbox.width), static_cast<float>(detection.bbox.height)};
     box.score = detection.class_confidence;
     box.class_id = static_cast<int>(detection.class_id);
     return box;
@@ -23,7 +22,7 @@ cbiou::DetectionBox toDetectionBox(const neuriplo_tasks::Detection &detection) {
 } // namespace
 
 std::vector<TrackedObject> CBIoUWrapper::update(const std::vector<neuriplo_tasks::Detection> &detections,
-                                                const cv::Mat &frame) {
+                                                const neuriplo_tasks::Image &frame) {
     static_cast<void>(frame);
 
     std::vector<cbiou::DetectionBox> detectionsToTrack;
@@ -55,7 +54,7 @@ std::vector<TrackedObject> CBIoUWrapper::update(const std::vector<neuriplo_tasks
 }
 
 std::vector<TrackedObject> CBIoUWrapper::update(const std::vector<neuriplo_tasks::InstanceSegmentation> &segmentations,
-                                                const cv::Mat &frame) {
+                                                const neuriplo_tasks::Image &frame) {
     static_cast<void>(frame);
 
     std::vector<cbiou::DetectionBox> detectionsToTrack;

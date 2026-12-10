@@ -17,16 +17,16 @@
 // Motion is estimated as the mean displacement over the last n observations.
 //
 #pragma once
+#include "Geometry.hpp"
 #include "MaskOverlap.hpp"
 
 #include <deque>
-#include <opencv2/core/types.hpp>
 #include <vector>
 
 namespace cbiou {
 
 struct DetectionBox {
-    cv::Rect_<float> box;
+    tracking::RectF box;
     float score{};
     int class_id{};
     tracking::MaskRegion mask; // empty unless the detector is a segmentation model
@@ -34,30 +34,30 @@ struct DetectionBox {
 
 struct TrackBox {
     int id{};
-    cv::Rect_<float> box;
+    tracking::RectF box;
     float score{};
     int class_id{};
 };
 
 // Expands a box on every side by scale * width / scale * height.
-cv::Rect_<float> bufferBox(const cv::Rect_<float> &box, float scale);
+tracking::RectF bufferBox(const tracking::RectF &box, float scale);
 
 // IoU of two boxes after both have been buffered by the same scale.
-float bufferedIoU(const cv::Rect_<float> &a, const cv::Rect_<float> &b, float scale);
+float bufferedIoU(const tracking::RectF &a, const tracking::RectF &b, float scale);
 
 class CBIoUTrack {
   public:
-    CBIoUTrack(const cv::Rect_<float> &box, float score, int class_id, int motion_n, int frame,
+    CBIoUTrack(const tracking::RectF &box, float score, int class_id, int motion_n, int frame,
                const tracking::MaskRegion &mask = tracking::MaskRegion{});
 
     // Mean-displacement motion model: last observation plus the average
     // per-frame displacement over the buffered observation history.
-    cv::Rect_<float> predict() const;
+    tracking::RectF predict() const;
 
-    void update(const cv::Rect_<float> &box, float score, int class_id, int frame, const tracking::MaskRegion &mask);
+    void update(const tracking::RectF &box, float score, int class_id, int frame, const tracking::MaskRegion &mask);
     void markMissed();
 
-    const cv::Rect_<float> &lastObservation() const { return observations_.back().box; }
+    const tracking::RectF &lastObservation() const { return observations_.back().box; }
 
     // Mask of the last observation; empty when the detector supplied none.
     const tracking::MaskRegion &lastMask() const { return last_mask_; }
@@ -79,7 +79,7 @@ class CBIoUTrack {
     // and the estimated velocity would be inflated by the length of the gap.
     struct Observation {
         int frame{};
-        cv::Rect_<float> box;
+        tracking::RectF box;
     };
 
     std::deque<Observation> observations_;
@@ -97,7 +97,7 @@ class CBIoUTracker {
   private:
     // One cascade round: Hungarian assignment over 1 - bufferedIoU at `buffer`,
     // restricted to the tracks and detections still unmatched.
-    void associate(const std::vector<DetectionBox> &detections, const std::vector<cv::Rect_<float>> &predictions,
+    void associate(const std::vector<DetectionBox> &detections, const std::vector<tracking::RectF> &predictions,
                    float buffer, std::vector<int> &detection_for_track, std::vector<bool> &detection_matched) const;
 
     int max_age_;

@@ -622,6 +622,12 @@ private:
 
 ## 4. Wrapper Classes {#wrapper-classes}
 
+Tracker `update` methods take a `neuriplo_tasks::Image`, not a `cv::Mat`. In
+application code the frame still arrives from `cv::VideoCapture`; convert it
+once after reading, then use the same image for detector preprocessing and
+tracking. BoTSORT is the only wrapper that converts back, because its Re-ID and
+global-motion paths are written against OpenCV.
+
 ### SortWrapper Implementation
 ```cpp
 class SortWrapper : public BaseTracker {
@@ -644,7 +650,7 @@ public:
     
     std::vector<TrackedObject> update(
         const std::vector<Detection>& detections, 
-        const cv::Mat& frame = cv::Mat()
+        const neuriplo_tasks::Image& frame = {}
     ) override {
         // Filter detections by class
         std::vector<Detection> filtered_detections;
@@ -714,7 +720,7 @@ public:
     
     std::vector<TrackedObject> update(
         const std::vector<Detection>& detections, 
-        const cv::Mat& frame = cv::Mat()
+        const neuriplo_tasks::Image& frame = {}
     ) override {
         if (!initialized) {
             throw std::runtime_error("BoTSORT not properly initialized");

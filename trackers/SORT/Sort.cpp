@@ -4,10 +4,25 @@
 #include "Sort.hpp"
 
 #include <cmath>
+#include <opencv2/core/types.hpp> // TODO(opencv-purge part 2): only the Kalman bridge needs it
+#include <utility>
+
+namespace {
+
+// The Kalman filter still speaks its own box type; convert only at that boundary.
+cv::Rect_<float> toKalmanBox(const tracking::RectF &box) {
+    return cv::Rect_<float>(box.x, box.y, box.width, box.height);
+}
+
+tracking::RectF fromKalmanBox(const cv::Rect_<float> &box) {
+    return tracking::RectF{box.x, box.y, box.width, box.height};
+}
+
+} // namespace
 
 // Computes IOU between two bounding boxes
-double get_iou(cv::Rect_<float> bb_test, cv::Rect_<float> bb_gt) {
-    float in = (bb_test & bb_gt).area();
+double get_iou(tracking::RectF bb_test, tracking::RectF bb_gt) {
+    float in = tracking::intersectionArea(bb_test, bb_gt);
     float un = bb_test.area() + bb_gt.area() - in;
 
     if (un < DBL_EPSILON)
@@ -23,7 +38,8 @@ std::vector<TrackingBox> Sort::update(const std::vector<TrackingBox> &detect_fra
     if (m_trackers.size() == 0) { // the first frame met
         // initialize kalman trackers using first detections.
         for (unsigned int i = 0; i < detect_frame_data.size(); i++) {
-            KalmanTracker track = KalmanTracker(detect_frame_data[i].box);
+            // TODO(opencv-purge part 2): KalmanTracker still takes a cv box.
+            KalmanTracker track = KalmanTracker(toKalmanBox(detect_frame_data[i].box));
             m_trackers.push_back(track);
         }
         return std::vector<TrackingBox>{};
@@ -31,9 +47,10 @@ std::vector<TrackingBox> Sort::update(const std::vector<TrackingBox> &detect_fra
 
     ///////////////////////////////////////
     // 1. get predicted locations from existing trackers.
-    std::vector<cv::Rect_<float>> predicted_boxes;
+    std::vector<tracking::RectF> predicted_boxes;
     for (auto it = m_trackers.begin(); it != m_trackers.end();) {
-        cv::Rect_<float> pBox = (*it).predict();
+        // TODO(opencv-purge part 2): KalmanTracker still predicts a cv box.
+        const tracking::RectF pBox = fromKalmanBox((*it).predict());
         // Check for valid box (non-negative coordinates and finite dimensions)
         if (pBox.x >= 0 && pBox.y >= 0 && pBox.width > 0 && pBox.height > 0 && !std::isnan(pBox.x) &&
             !std::isnan(pBox.y) && !std::isnan(pBox.width) && !std::isnan(pBox.height)) {
@@ -52,7 +69,8 @@ std::vector<TrackingBox> Sort::update(const std::vector<TrackingBox> &detect_fra
     if (track_num == 0) {
         // No active trackers left, bootstrap from current detections
         for (unsigned int i = 0; i < detect_num; ++i) {
-            m_trackers.emplace_back(detect_frame_data[i].box);
+            // TODO(opencv-purge part 2): KalmanTracker still takes a cv box.
+            m_trackers.push_back(KalmanTracker(toKalmanBox(detect_frame_data[i].box)));
         }
         return std::vector<TrackingBox>{};
     }
@@ -67,7 +85,8 @@ std::vector<TrackingBox> Sort::update(const std::vector<TrackingBox> &detect_fra
                 if (((*it).m_time_since_update < 1) &&
                     ((*it).m_hit_streak >= m_min_hits || m_frame_count <= m_min_hits)) {
                     TrackingBox output;
-                    output.box = (*it).get_state();
+                    // TODO(opencv-purge part 2): KalmanTracker still reports a cv box.
+                    output.box = fromKalmanBox((*it).get_state());
                     output.id = (*it).m_id + 1;
                     m_tracking_output.push_back(output);
                 }
@@ -115,7 +134,7 @@ std::vector<TrackingBox> Sort::update(const std::vector<TrackingBox> &detect_fra
     }
 
     // filter out matched with low IOU
-    std::vector<cv::Point> matched_pairs;
+    std::vector<std::pair<int, int>> matched_pairs;
     for (unsigned int i = 0; i < track_num; ++i) {
         if (assignment[i] == -1) { // pass over invalid values
             continue;
@@ -124,7 +143,7 @@ std::vector<TrackingBox> Sort::update(const std::vector<TrackingBox> &detect_fra
             unmatched_trajectories.insert(i);
             unmatched_detections.insert(assignment[i]);
         } else
-            matched_pairs.push_back(cv::Point(i, assignment[i]));
+            matched_pairs.emplace_back(static_cast<int>(i), assignment[i]);
     }
 
     ///////////////////////////////////////
@@ -133,14 +152,16 @@ std::vector<TrackingBox> Sort::update(const std::vector<TrackingBox> &detect_fra
     // each prediction is corresponding to a tracker
     int detect_index, track_index;
     for (unsigned int i = 0; i < matched_pairs.size(); i++) {
-        track_index = matched_pairs[i].x;
-        detect_index = matched_pairs[i].y;
-        m_trackers[track_index].update(detect_frame_data[detect_index].box);
+        track_index = matched_pairs[i].first;
+        detect_index = matched_pairs[i].second;
+        // TODO(opencv-purge part 2): KalmanTracker still corrects with a cv box.
+        m_trackers[track_index].update(toKalmanBox(detect_frame_data[detect_index].box));
     }
 
     // create and initialise new trackers for unmatched detections
     for (auto unmatched_det_index : unmatched_detections) {
-        KalmanTracker tracker = KalmanTracker(detect_frame_data[unmatched_det_index].box);
+        // TODO(opencv-purge part 2): KalmanTracker still takes a cv box.
+        KalmanTracker tracker = KalmanTracker(toKalmanBox(detect_frame_data[unmatched_det_index].box));
         m_trackers.push_back(tracker);
     }
 
@@ -149,7 +170,8 @@ std::vector<TrackingBox> Sort::update(const std::vector<TrackingBox> &detect_fra
     for (auto it = m_trackers.begin(); it != m_trackers.end();) {
         if (((*it).m_time_since_update < 1) && ((*it).m_hit_streak >= m_min_hits || m_frame_count <= m_min_hits)) {
             TrackingBox output;
-            output.box = (*it).get_state();
+            // TODO(opencv-purge part 2): KalmanTracker still reports a cv box.
+            output.box = fromKalmanBox((*it).get_state());
             output.id = (*it).m_id + 1;
             m_tracking_output.push_back(output);
         }
