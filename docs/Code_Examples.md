@@ -18,77 +18,58 @@ This document contains detailed code examples and implementation specifics for t
 ### Core SORT Class Structure
 ```cpp
 class Sort {
-private:
-    unsigned int max_age;
-    int min_hits;
-    double iouThreshold;
-    std::vector<KalmanTracker> trackers;
-    
 public:
-    Sort(unsigned int max_age = 30, int min_hits = 3, double iou_threshold = 0.3)
-        : max_age(max_age), min_hits(min_hits), iouThreshold(iou_threshold) {}
-    
+    Sort();
+    Sort(int max_age, int min_hits, double iou_threshold);
+
     std::vector<TrackingBox> update(const std::vector<TrackingBox>& detections);
-    
+
 private:
-    std::vector<std::vector<double>> getIouMatrix(
-        const std::vector<cv::Rect_<float>>& predictions,
-        const std::vector<cv::Rect_<float>>& detections
-    );
-    
-    std::vector<std::pair<int, int>> associateDetectionsToTrackers(
-        const std::vector<std::vector<double>>& iou_matrix,
-        double iou_threshold
-    );
+    int m_max_age;
+    int m_min_hits;
+    double m_iou_threshold;
+    int m_frame_count;
+    std::vector<KalmanTracker> m_trackers;
+    std::vector<TrackingBox> m_tracking_output;
 };
 ```
+Association itself is not a member: `Sort::update` builds the IoU matrix
+with the file-local `get_iou` helper and solves it with `HungarianAlgorithm`
+directly. See `trackers/SORT/Sort.cpp`.
 
 ### Kalman Filter State Vector
 ```cpp
-// State vector: [x, y, s, r, dx, dy, ds]
-// x, y: center coordinates
-// s: scale (area) 
+// State vector: [cx, cy, s, r, dcx, dcy, ds]
+// cx, cy: center coordinates
+// s: scale (area)
 // r: aspect ratio (width/height)
-// dx, dy, ds: velocities
+// dcx, dcy, ds: velocities
+//
+// SORT and OC-SORT share tracking::BoxKalmanFilter. It is a float,
+// Eigen-backed constant-velocity filter, so their motion model needs no
+// OpenCV, even though BoTSORT still does.
 
 class KalmanTracker {
 private:
-    cv::KalmanFilter kf;
-    cv::Mat state;      // State vector
-    cv::Mat measurement; // Measurement vector
+    tracking::BoxKalmanFilter kf;
+    std::vector<tracking::RectF> history;
     int time_since_update;
     int hit_streak;
     int age;
     int id;
     
 public:
-    KalmanTracker(cv::Rect_<float> initRect);
-    void predict();
-    void update(cv::Rect_<float> stateMat);
-    cv::Rect_<float> get_state();
-    
-    // Getters for track management
-    int getTimeSinceUpdate() const { return time_since_update; }
-    int getHitStreak() const { return hit_streak; }
-    int getAge() const { return age; }
-    int getId() const { return id; }
+    explicit KalmanTracker(tracking::RectF initRect);
+    tracking::RectF predict();
+    void update(tracking::RectF stateMat);
+    tracking::RectF get_state();
 };
 
-// Convert bbox formats
-cv::Rect_<float> tlwh_to_xysr(const cv::Rect_<float>& tlwh) {
-    float center_x = tlwh.x + tlwh.width / 2.0f;
-    float center_y = tlwh.y + tlwh.height / 2.0f;
-    float scale = tlwh.width * tlwh.height;
-    float ratio = tlwh.width / tlwh.height;
-    return cv::Rect_<float>(center_x, center_y, scale, ratio);
-}
-
-cv::Rect_<float> xysr_to_tlwh(const cv::Rect_<float>& xysr) {
-    float width = sqrt(xysr.width * xysr.height);
-    float height = xysr.width / width;
-    float x = xysr.x - width / 2.0f;
-    float y = xysr.y - height / 2.0f;
-    return cv::Rect_<float>(x, y, width, height);
+// Convert [cx, cy, s, r] back to [x, y, w, h].
+tracking::RectF KalmanTracker::get_rect_xysr(float cx, float cy, float s, float r) {
+    float w = std::sqrt(s * r);
+    float h = s / w;
+    return tracking::RectF{cx - w / 2, cy - h / 2, w, h};
 }
 ```
 

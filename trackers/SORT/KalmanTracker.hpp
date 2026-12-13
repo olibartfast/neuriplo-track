@@ -1,14 +1,14 @@
 #pragma once
-#include "opencv2/highgui/highgui.hpp"
-#include "opencv2/video/tracking.hpp"
+#include "Geometry.hpp"
+#include "KalmanFilter.hpp"
 
-#define StateType cv::Rect_<float>
+#include <vector>
 
-// This class represents the internel state of individual tracked objects observed as bounding box.
+// This class represents the internal state of individual tracked objects observed as bounding box.
 class KalmanTracker {
   public:
     KalmanTracker() {
-        init_kf(StateType());
+        init_kf(tracking::RectF());
         m_time_since_update = 0;
         m_hits = 0;
         m_hit_streak = 0;
@@ -16,7 +16,7 @@ class KalmanTracker {
         m_id = kf_count;
         kf_count++;
     }
-    KalmanTracker(StateType initRect) {
+    explicit KalmanTracker(tracking::RectF initRect) {
         init_kf(initRect);
         m_time_since_update = 0;
         m_hits = 0;
@@ -28,11 +28,11 @@ class KalmanTracker {
 
     ~KalmanTracker() { m_history.clear(); }
 
-    StateType predict();
-    void update(StateType stateMat);
+    tracking::RectF predict();
+    void update(tracking::RectF stateMat);
 
-    StateType get_state();
-    StateType get_rect_xysr(float cx, float cy, float s, float r);
+    tracking::RectF get_state();
+    tracking::RectF get_rect_xysr(float cx, float cy, float s, float r);
 
     static int kf_count;
 
@@ -43,10 +43,9 @@ class KalmanTracker {
     int m_id;
 
   private:
-    void init_kf(StateType stateMat);
+    void init_kf(tracking::RectF stateMat);
 
-    cv::KalmanFilter kf;
-    cv::Mat measurement;
+    tracking::BoxKalmanFilter kf;
 
-    std::vector<StateType> m_history;
+    std::vector<tracking::RectF> m_history;
 };
