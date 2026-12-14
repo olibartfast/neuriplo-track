@@ -7,6 +7,9 @@
 //
 #include "ByteTrackWrapper.hpp"
 #include "CBIoUWrapper.hpp"
+#include "CvImage.hpp"
+#include "KalmanTracker.hpp"
+#include "OCSortKalmanTracker.hpp"
 #include "OCSortWrapper.hpp"
 #include "SortWrapper.hpp"
 #include "test_util.hpp"
@@ -14,7 +17,6 @@
 #include <functional>
 #include <map>
 #include <memory>
-#include <neuriplo/tasks/core/opencv_interop.hpp>
 #include <opencv2/core.hpp>
 #include <set>
 #include <string>
@@ -252,7 +254,7 @@ neuriplo_tasks::InstanceSegmentation makeSegmentation(const cv::Rect &box, const
     if (foreground.width > 0 && foreground.height > 0) {
         full(foreground & cv::Rect(0, 0, kMaskFrameWidth, kMaskFrameHeight)).setTo(255);
     }
-    segmentation.mask = neuriplo_tasks::fromCvMat(full);
+    segmentation.mask = tracking::toImageMatrix(full);
     segmentation.mask_height = kMaskFrameHeight;
     segmentation.mask_width = kMaskFrameWidth;
     return segmentation;
@@ -546,6 +548,80 @@ void testRecoveryAfterLongGapIsStable() {
     }
 }
 
+// Pins the motion model against the cv::KalmanFilter it replaced: state
+// [cx, cy, s, r, dcx, dcy, ds], identity posterior covariance, process noise
+// 1e-2 and measurement noise 1e-1. The expected boxes are what OpenCV produced
+// for this sequence; the tolerance absorbs the rounding difference between two
+// ways of solving the same equations.
+void testKalmanParity() {
+    KalmanTracker tracker(tracking::RectF{10.0f, 20.0f, 50.0f, 20.0f});
+
+    const auto check = [](const tracking::RectF &box, float x, float y) {
+        CHECK_NEAR(box.x, x, 1e-3f);
+        CHECK_NEAR(box.y, y, 1e-3f);
+        CHECK_NEAR(box.width, 50.0f, 1e-3f);
+        CHECK_NEAR(box.height, 20.0f, 1e-3f);
+    };
+
+    check(tracker.get_state(), 10.0f, 20.0f);
+    check(tracker.predict(), 10.0f, 20.0f);
+
+    tracker.update(tracking::RectF{14.0f, 21.0f, 50.0f, 20.0f});
+    check(tracker.get_state(), 13.8104248f, 20.9526062f);
+
+    check(tracker.predict(), 15.7061577f, 21.4265404f);
+    check(tracker.predict(), 17.6018906f, 21.9004745f);
+    check(tracker.predict(), 19.4976234f, 22.3744087f);
+
+    tracker.update(tracking::RectF{26.0f, 23.0f, 50.0f, 20.0f});
+    check(tracker.get_state(), 25.8792343f, 22.9883804f);
+
+    check(tracker.predict(), 29.8106155f, 23.6581612f);
+    tracker.update(tracking::RectF{30.0f, 24.0f, 50.0f, 20.0f});
+    check(tracker.get_state(), 29.938736f, 23.8894196f);
+}
+
+// The same oracle for OC-SORT's filter, including the ORU rewind-and-replay
+// after a detection gap. Expected boxes again come from the cv::KalmanFilter
+// implementation this replaced, so a regression in the gain, covariance or
+// virtual trajectory loop shows up even when track ids still recover.
+void testOCSortParity() {
+    ocsort::OCSortKalmanTracker tracker(tracking::RectF{10.0f, 20.0f, 50.0f, 20.0f}, 0.9f, 0, 3);
+
+    const auto check = [](const tracking::RectF &box, float x, float y) {
+        CHECK_NEAR(box.x, x, 1e-3f);
+        CHECK_NEAR(box.y, y, 1e-3f);
+        CHECK_NEAR(box.width, 50.0f, 1e-3f);
+        CHECK_NEAR(box.height, 20.0f, 1e-3f);
+    };
+
+    check(tracker.state(), 10.0f, 20.0f);
+    check(tracker.predict(), 10.0f, 20.0f);
+
+    tracker.update(tracking::RectF{14.0f, 21.0f, 50.0f, 20.0f}, 0.9f);
+    check(tracker.state(), 13.8104248f, 20.9526062f);
+
+    check(tracker.predict(), 15.7061577f, 21.4265404f);
+    tracker.update(tracking::RectF{18.0f, 22.0f, 50.0f, 20.0f}, 0.9f);
+    check(tracker.state(), 17.7256546f, 21.9314137f);
+
+    check(tracker.predict(), 21.2220879f, 22.8055191f);
+    tracker.update(tracking::RectF{22.0f, 23.0f, 50.0f, 20.0f}, 0.9f);
+    check(tracker.state(), 21.83675f, 22.9591866f);
+
+    // Five prediction-only frames, then a re-association: update() rewinds to
+    // the last observation and replays a virtual trajectory of `steps` frames.
+    for (int frame = 0; frame < 5; ++frame) {
+        tracker.predict();
+    }
+    tracker.update(tracking::RectF{34.0f, 27.0f, 50.0f, 20.0f}, 0.9f);
+    check(tracker.state(), 34.2637711f, 27.0321808f);
+
+    check(tracker.predict(), 36.7830544f, 27.8476486f);
+    tracker.update(tracking::RectF{38.0f, 28.0f, 50.0f, 20.0f}, 0.9f);
+    check(tracker.state(), 37.4872932f, 27.9358139f);
+}
+
 } // namespace
 
 int main() {
@@ -561,5 +637,7 @@ int main() {
     testMaskCueDecides();
     testMaskDoesNotBlockRecovery();
     testPartialMasks();
+    testKalmanParity();
+    testOCSortParity();
     return test_util::summary("trackers");
 }

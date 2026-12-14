@@ -8,19 +8,26 @@
 // computed only where two such regions intersect.
 //
 #pragma once
+#include "Geometry.hpp"
+
+#include <neuriplo/tasks/core/image.hpp>
 #include <neuriplo/tasks/core/result_types.hpp>
-#include <opencv2/core/mat.hpp>
 
 namespace tracking {
 
 // A binary mask crop and where it sits in the frame.
 struct MaskRegion {
-    cv::Mat mask;           // CV_8U, binarised to 0/255
-    cv::Point origin{0, 0}; // top-left corner of `mask` in frame coordinates
-    int foreground{0};      // non-zero pixel count, cached for the union term
+    neuriplo_tasks::Image mask; // single-channel 0/255
+    int origin_x{0};            // top-left corner of `mask` in frame coordinates
+    int origin_y{0};
+    int foreground{0}; // non-zero pixel count, cached for the union term
 
-    bool empty() const { return mask.empty() || foreground == 0; }
-    cv::Rect bounds() const { return cv::Rect(origin, mask.size()); }
+    [[nodiscard]] bool empty() const noexcept { return mask.empty() || foreground == 0; }
+
+    [[nodiscard]] RectF bounds() const noexcept {
+        return RectF{static_cast<float>(origin_x), static_cast<float>(origin_y), static_cast<float>(mask.width()),
+                     static_cast<float>(mask.height())};
+    }
 };
 
 // Crops a segmentation result's full-frame mask to its bounding box. Returns an

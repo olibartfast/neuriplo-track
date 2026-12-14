@@ -46,7 +46,8 @@ Optional flags: `BUILD_ONLY_LIB=ON` (trackers library only), `WERROR=ON` (strict
 
 ## Architecture
 
-- **BaseTracker** (`include/BaseTracker.hpp`): abstract interface; `update(detections, frame)` returns `TrackedObject` vectors. A second `update` overload takes `neuriplo_tasks::InstanceSegmentation`; its default slices to `Detection` and delegates, so only mask-aware trackers override it. Note `update({})` is ambiguous — name the vector type.
+- **BaseTracker** (`include/BaseTracker.hpp`): abstract interface; `update(detections, frame)` returns `TrackedObject` vectors, and `frame` is `const neuriplo_tasks::Image&`, not `cv::Mat`, so tracker headers stay OpenCV-free. The app converts once at the video boundary (`trackers/common/CvImage.hpp`); BoTSORT converts back only inside its wrapper. A second `update` overload takes `neuriplo_tasks::InstanceSegmentation`; its default slices to `Detection` and delegates, so only mask-aware trackers override it. Note `update({})` is ambiguous — name the vector type.
+- **Kalman filter** (`trackers/common/KalmanFilter.hpp`): SORT and OC-SORT share a float, Eigen-backed constant-velocity box filter over `[cx,cy,s,r,dcx,dcy,ds]`. It replaced `cv::KalmanFilter`, so their internals include no OpenCV; BoTSORT is the only tracker that does.
 - **Evaluation** (`app/inc/MotFile.hpp`, `MultiObjectTrackingApp::replayDetections`):
   `--mot_output` writes MOTChallenge rows; `--save_detections` captures the
   detections the tracker saw (after class filtering, which is what makes a

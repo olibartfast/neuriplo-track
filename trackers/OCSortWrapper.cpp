@@ -1,7 +1,5 @@
 #include "OCSortWrapper.hpp"
 
-#include <neuriplo/tasks/core/opencv_interop.hpp>
-
 OCSortWrapper::OCSortWrapper(const TrackConfig &config)
     : BaseTracker(config),
       tracker_(std::make_unique<ocsort::OCSort>(config.max_age, config.min_hits, config.iou_threshold,
@@ -14,7 +12,8 @@ namespace {
 
 ocsort::DetectionBox toDetectionBox(const neuriplo_tasks::Detection &detection) {
     ocsort::DetectionBox box;
-    box.box = cv::Rect_<float>(neuriplo_tasks::toCvRect(detection.bbox));
+    box.box = tracking::RectF{static_cast<float>(detection.bbox.x), static_cast<float>(detection.bbox.y),
+                              static_cast<float>(detection.bbox.width), static_cast<float>(detection.bbox.height)};
     box.score = detection.class_confidence;
     box.class_id = static_cast<int>(detection.class_id);
     return box;
@@ -23,7 +22,7 @@ ocsort::DetectionBox toDetectionBox(const neuriplo_tasks::Detection &detection) 
 } // namespace
 
 std::vector<TrackedObject> OCSortWrapper::update(const std::vector<neuriplo_tasks::Detection> &detections,
-                                                 const cv::Mat &frame) {
+                                                 const neuriplo_tasks::Image &frame) {
     static_cast<void>(frame);
 
     std::vector<ocsort::DetectionBox> detectionsToTrack;
@@ -55,7 +54,7 @@ std::vector<TrackedObject> OCSortWrapper::update(const std::vector<neuriplo_task
 }
 
 std::vector<TrackedObject> OCSortWrapper::update(const std::vector<neuriplo_tasks::InstanceSegmentation> &segmentations,
-                                                 const cv::Mat &frame) {
+                                                 const neuriplo_tasks::Image &frame) {
     static_cast<void>(frame);
 
     std::vector<ocsort::DetectionBox> detectionsToTrack;

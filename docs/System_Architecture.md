@@ -29,10 +29,18 @@ public:
     virtual ~BaseTracker() = default;
     virtual std::vector<TrackedObject> update(
         const std::vector<Detection>& detections, 
-        const cv::Mat& frame = cv::Mat()
+        const neuriplo_tasks::Image& frame = {}
     ) = 0;
 };
 ```
+
+The frame crosses the tracker boundary as `neuriplo_tasks::Image`, not
+`cv::Mat`, so tracker headers stay free of OpenCV. The application converts once
+at the video boundary (`trackers/common/CvImage.hpp`); BoTSORT converts back
+inside its wrapper because its Re-ID and global-motion code is written against
+OpenCV. SORT and OC-SORT share the constant-velocity filter in
+`trackers/common/KalmanFilter.hpp` (Eigen, float), so no tracker integrates
+OpenCV's `KalmanFilter`.
 
 ### Strategy Pattern Benefits
 
@@ -61,7 +69,7 @@ public:
     // Main tracking interface - must be implemented by all trackers
     virtual std::vector<TrackedObject> update(
         const std::vector<Detection>& detections, 
-        const cv::Mat& frame = cv::Mat()  // Optional frame for appearance-based trackers
+        const neuriplo_tasks::Image& frame = {}  // Optional frame for appearance-based trackers
     ) = 0;
     
     // Optional virtual methods with default implementations
@@ -139,7 +147,7 @@ public:
     
     std::vector<TrackedObject> update(
         const std::vector<Detection>& detections, 
-        const cv::Mat& frame = cv::Mat()
+        const neuriplo_tasks::Image& frame = {}
     ) override {
         auto filtered_detections = filterByClass(detections);
         auto bytetrack_detections = convertToByteTrackFormat(filtered_detections);
@@ -436,7 +444,7 @@ public:
     TrackingSystem& operator=(const TrackingSystem&) = delete;
     
     std::vector<TrackedObject> update(const std::vector<Detection>& detections, 
-                                     const cv::Mat& frame = cv::Mat()) {
+                                     const neuriplo_tasks::Image& frame = {}) {
         if (!tracker_) {
             throw std::runtime_error("Tracker not initialized");
         }
@@ -573,7 +581,7 @@ public:
     }
     
     std::vector<TrackedObject> update(const std::vector<Detection>& detections, 
-                                     const cv::Mat& frame = cv::Mat()) {
+                                     const neuriplo_tasks::Image& frame = {}) {
         try {
             return tracker_->update(detections, frame);
         } catch (const std::exception& e) {
@@ -685,7 +693,7 @@ public:
     
     std::vector<TrackedObject> update(
         const std::vector<Detection>& detections, 
-        const cv::Mat& frame = cv::Mat()
+        const neuriplo_tasks::Image& frame = {}
     ) override {
         PROFILE_SCOPE(&profiler_, "total_update");
         

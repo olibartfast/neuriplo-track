@@ -18,18 +18,18 @@ constexpr float kPi = 3.14159265358979323846f;
 // matrix; the post-assignment threshold check then discards them.
 constexpr double kUnmatchableCost = 1e6;
 
-float iou(const cv::Rect_<float> &a, const cv::Rect_<float> &b) {
-    const float intersection = (a & b).area();
+float iou(const tracking::RectF &a, const tracking::RectF &b) {
+    const float intersection = tracking::intersectionArea(a, b);
     const float uni = a.area() + b.area() - intersection;
     return uni > 1e-6f ? intersection / uni : 0.0f;
 }
 
-bool isUsableBox(const cv::Rect_<float> &box) {
+bool isUsableBox(const tracking::RectF &box) {
     return std::isfinite(box.x) && std::isfinite(box.y) && std::isfinite(box.width) && std::isfinite(box.height) &&
            box.width > 0.0f && box.height > 0.0f;
 }
 
-cv::Point2f center(const cv::Rect_<float> &box) { return {box.x + box.width / 2, box.y + box.height / 2}; }
+tracking::PointF center(const tracking::RectF &box) { return {box.x + box.width / 2, box.y + box.height / 2}; }
 
 } // namespace
 
@@ -45,7 +45,7 @@ OCSort::OCSort(int max_age, int min_hits, float iou_threshold, int delta_t, floa
 // [-0.5, 0.5], so a detection that continues the motion is favoured and one that
 // contradicts it is penalised, without ever overriding IoU on its own.
 void OCSort::associateWithMomentum(const std::vector<DetectionBox> &detections,
-                                   const std::vector<cv::Rect_<float>> &predictions,
+                                   const std::vector<tracking::RectF> &predictions,
                                    std::vector<int> &detection_for_track, std::vector<bool> &detection_matched) const {
     const size_t track_num = predictions.size();
     const size_t detect_num = detections.size();
@@ -58,9 +58,9 @@ void OCSort::associateWithMomentum(const std::vector<DetectionBox> &detections,
 
     for (size_t i = 0; i < track_num; ++i) {
         const OCSortKalmanTracker &tracker = *trackers_[i];
-        const cv::Point2f &velocity = tracker.velocityDirection();
+        const tracking::PointF &velocity = tracker.velocityDirection();
         const bool has_direction = tracker.hasObservation() && (velocity.x != 0.0f || velocity.y != 0.0f);
-        const cv::Point2f previous = center(tracker.lastObservation());
+        const tracking::PointF previous = center(tracker.lastObservation());
 
         for (size_t j = 0; j < detect_num; ++j) {
             // With a mask weight the overlap that both the cost and the
@@ -71,7 +71,7 @@ void OCSort::associateWithMomentum(const std::vector<DetectionBox> &detections,
 
             float direction_cost = 0.0f;
             if (has_direction) {
-                const cv::Point2f candidate = center(detections[j].box);
+                const tracking::PointF candidate = center(detections[j].box);
                 const float dx = candidate.x - previous.x;
                 const float dy = candidate.y - previous.y;
                 const float norm = std::sqrt(dx * dx + dy * dy);
@@ -149,7 +149,7 @@ void OCSort::associateWithObservations(const std::vector<DetectionBox> &detectio
 
     for (size_t i = 0; i < track_indices.size(); ++i) {
         const OCSortKalmanTracker &tracker = *trackers_[track_indices[i]];
-        const cv::Rect_<float> &observation = tracker.lastObservation();
+        const tracking::RectF &observation = tracker.lastObservation();
         for (size_t j = 0; j < detection_indices.size(); ++j) {
             const DetectionBox &detection = detections[detection_indices[j]];
             iou_matrix[i][j] = tracking::blendOverlap(iou(observation, detection.box), tracker.lastMask(),
@@ -188,10 +188,10 @@ std::vector<TrackBox> OCSort::update(const std::vector<DetectionBox> &detections
     }
 
     // Predict, dropping trackers whose state has become unusable.
-    std::vector<cv::Rect_<float>> predictions;
+    std::vector<tracking::RectF> predictions;
     predictions.reserve(trackers_.size());
     for (auto it = trackers_.begin(); it != trackers_.end();) {
-        const cv::Rect_<float> predicted = (*it)->predict();
+        const tracking::RectF predicted = (*it)->predict();
         if (isUsableBox(predicted)) {
             predictions.push_back(predicted);
             ++it;

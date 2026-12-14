@@ -14,24 +14,24 @@ namespace {
 // valid pairing just because the solver has to assign min(rows, cols) pairs.
 constexpr double kUnmatchableCost = 1e6;
 
-bool isUsableBox(const cv::Rect_<float> &box) {
+bool isUsableBox(const tracking::RectF &box) {
     return std::isfinite(box.x) && std::isfinite(box.y) && std::isfinite(box.width) && std::isfinite(box.height) &&
            box.width > 0.0f && box.height > 0.0f;
 }
 
 } // namespace
 
-cv::Rect_<float> bufferBox(const cv::Rect_<float> &box, float scale) {
+tracking::RectF bufferBox(const tracking::RectF &box, float scale) {
     const float dx = box.width * scale;
     const float dy = box.height * scale;
-    return cv::Rect_<float>(box.x - dx, box.y - dy, box.width + 2 * dx, box.height + 2 * dy);
+    return tracking::RectF{box.x - dx, box.y - dy, box.width + 2 * dx, box.height + 2 * dy};
 }
 
-float bufferedIoU(const cv::Rect_<float> &a, const cv::Rect_<float> &b, float scale) {
-    const cv::Rect_<float> buffered_a = bufferBox(a, scale);
-    const cv::Rect_<float> buffered_b = bufferBox(b, scale);
+float bufferedIoU(const tracking::RectF &a, const tracking::RectF &b, float scale) {
+    const tracking::RectF buffered_a = bufferBox(a, scale);
+    const tracking::RectF buffered_b = bufferBox(b, scale);
 
-    const float intersection = (buffered_a & buffered_b).area();
+    const float intersection = tracking::intersectionArea(buffered_a, buffered_b);
     const float uni = buffered_a.area() + buffered_b.area() - intersection;
     return uni > 1e-6f ? intersection / uni : 0.0f;
 }
@@ -40,7 +40,7 @@ int CBIoUTrack::id_counter_ = 0;
 
 void CBIoUTrack::resetIdCounter() { id_counter_ = 0; }
 
-CBIoUTrack::CBIoUTrack(const cv::Rect_<float> &box, float det_score, int det_class_id, int motion_n, int frame,
+CBIoUTrack::CBIoUTrack(const tracking::RectF &box, float det_score, int det_class_id, int motion_n, int frame,
                        const tracking::MaskRegion &mask)
     : score(det_score), class_id(det_class_id), last_mask_(mask),
       motion_n_(motion_n > 0 ? static_cast<size_t>(motion_n) : 1) {
@@ -50,8 +50,8 @@ CBIoUTrack::CBIoUTrack(const cv::Rect_<float> &box, float det_score, int det_cla
     observations_.push_back(Observation{frame, box});
 }
 
-cv::Rect_<float> CBIoUTrack::predict() const {
-    const cv::Rect_<float> &last = observations_.back().box;
+tracking::RectF CBIoUTrack::predict() const {
+    const tracking::RectF &last = observations_.back().box;
     if (observations_.size() < 2) {
         return last;
     }
@@ -61,7 +61,7 @@ cv::Rect_<float> CBIoUTrack::predict() const {
     // motion estimate plus a buffered matching space beats a confident but
     // wrong prediction. The divisor is the number of frames actually spanned,
     // not the number of observations, so a gap does not inflate the estimate.
-    const cv::Rect_<float> &first = observations_.front().box;
+    const tracking::RectF &first = observations_.front().box;
     const float intervals = static_cast<float>(observations_.back().frame - observations_.front().frame);
     if (intervals <= 0.0f) {
         return last;
@@ -74,8 +74,8 @@ cv::Rect_<float> CBIoUTrack::predict() const {
     // While a track is unmatched the estimate keeps extending along the same
     // direction, one step per missed frame.
     const float steps = static_cast<float>(time_since_update + 1);
-    cv::Rect_<float> predicted(last.x + dx * steps, last.y + dy * steps, last.width + dw * steps,
-                               last.height + dh * steps);
+    tracking::RectF predicted{last.x + dx * steps, last.y + dy * steps, last.width + dw * steps,
+                              last.height + dh * steps};
 
     if (predicted.width <= 1.0f || predicted.height <= 1.0f) {
         predicted.width = last.width;
@@ -84,7 +84,7 @@ cv::Rect_<float> CBIoUTrack::predict() const {
     return predicted;
 }
 
-void CBIoUTrack::update(const cv::Rect_<float> &box, float det_score, int det_class_id, int frame,
+void CBIoUTrack::update(const tracking::RectF &box, float det_score, int det_class_id, int frame,
                         const tracking::MaskRegion &mask) {
     last_mask_ = mask;
     observations_.push_back(Observation{frame, box});
@@ -117,7 +117,7 @@ CBIoUTracker::CBIoUTracker(int max_age, int min_hits, float iou_threshold, float
       mask_iou_weight_(mask_iou_weight) {}
 
 void CBIoUTracker::associate(const std::vector<DetectionBox> &detections,
-                             const std::vector<cv::Rect_<float>> &predictions, float buffer,
+                             const std::vector<tracking::RectF> &predictions, float buffer,
                              std::vector<int> &detection_for_track, std::vector<bool> &detection_matched) const {
     std::vector<size_t> track_indices;
     for (size_t i = 0; i < predictions.size(); ++i) {
@@ -181,7 +181,7 @@ std::vector<TrackBox> CBIoUTracker::update(const std::vector<DetectionBox> &dete
         }
     }
 
-    std::vector<cv::Rect_<float>> predictions;
+    std::vector<tracking::RectF> predictions;
     predictions.reserve(tracks_.size());
     for (const auto &track : tracks_) {
         predictions.push_back(track.predict());

@@ -13,5 +13,5 @@ class BoTSORTWrapper : public BaseTracker {
     ~BoTSORTWrapper() override;
 
     std::vector<TrackedObject> update(const std::vector<neuriplo_tasks::Detection> &detections,
-                                      const cv::Mat &frame = cv::Mat()) override;
+                                      const neuriplo_tasks::Image &frame = {}) override;
 };

@@ -4,10 +4,10 @@
 #include "ByteTrackWrapper.hpp"
 #include "CBIoUWrapper.hpp"
 #include "CommandLineParser.hpp"
+#include "CvImage.hpp"
 #include "MotFile.hpp"
 #include "OCSortWrapper.hpp"
 #include "SortWrapper.hpp"
-#include "neuriplo/tasks/core/opencv_interop.hpp"
 #include "neuriplo/tasks/core/task_config.hpp"
 #include "neuriplo/tasks/core/task_factory.hpp"
 #include "utils.hpp"
@@ -188,7 +188,11 @@ void MultiObjectTrackingApp::processVideo(const std::string &source) {
     int frameCount = 0;
 
     while (cap.read(frame)) {
-        auto preprocessed_data = detector_->preprocess({neuriplo_tasks::vision::opencv::copyFromCvMat(frame)});
+        // Move the converted frame into the batch the detector takes, then
+        // hand the same image to the tracker: no second full-frame copy.
+        std::vector<neuriplo_tasks::Image> frame_batch;
+        frame_batch.push_back(tracking::toImage(frame));
+        auto preprocessed_data = detector_->preprocess(frame_batch);
         const auto [outputs, shapes] = engine_->get_infer_results(preprocessed_data);
 
         std::vector<neuriplo_tasks::Tensor> tensors;
@@ -227,8 +231,10 @@ void MultiObjectTrackingApp::processVideo(const std::string &source) {
             }
         }
 
-        // Run tracking
-        auto tracks = any_mask ? tracker_->update(segmentations, frame) : tracker_->update(detections, frame);
+        // Run tracking. The tracker library reads neuriplo_tasks::Image; the
+        // frame was already converted once for the detector above.
+        auto tracks = any_mask ? tracker_->update(segmentations, frame_batch.front())
+                               : tracker_->update(detections, frame_batch.front());
 
         // MOTChallenge frame numbers are 1-based; frameCount is still 0-based here.
         const int motFrame = frameCount + 1;
@@ -371,14 +377,22 @@ void MultiObjectTrackingApp::replayDetections() {
             break;
         }
 
+        // Only the frame-reading trackers need the conversion; rendering uses
+        // the cv::Mat directly.
+        neuriplo_tasks::Image tracker_frame;
+        if (trackerNeedsFrame) {
+            tracker_frame = tracking::toImage(frame);
+        }
+
         const auto found = byFrame.find(motFrame);
         const std::vector<neuriplo_tasks::Detection> &detections =
             (found != byFrame.end()) ? found->second : kNoDetections;
 
         // BoTSORT is the only tracker that reads the frame; everything else
-        // ignores it, so an empty Mat is the correct argument when there is no
-        // video, and a replay of BoTSORT without --source was already rejected.
-        auto tracks = tracker_->update(detections, needFrames ? frame : cv::Mat());
+        // ignores it, so an empty Image is the correct argument when there is
+        // no video, and a replay of BoTSORT without --source was already
+        // rejected.
+        auto tracks = tracker_->update(detections, tracker_frame);
 
         if (motWriter) {
             motWriter->writeTracks(motFrame, tracks);
@@ -421,7 +435,7 @@ void MultiObjectTrackingApp::drawDetections(cv::Mat &frame, const std::vector<ne
     for (const auto &detection : detections) {
         // Only draw detections for tracked classes
         if (config_.classesToTrackIds.find(static_cast<int>(detection.class_id)) != config_.classesToTrackIds.end()) {
-            const cv::Rect bbox = neuriplo_tasks::toCvRect(detection.bbox);
+            const cv::Rect bbox(detection.bbox.x, detection.bbox.y, detection.bbox.width, detection.bbox.height);
             cv::rectangle(frame, bbox, cv::Scalar(255, 255, 255), 2);
 
             // A replay has no labels file, so classes_ is empty and the

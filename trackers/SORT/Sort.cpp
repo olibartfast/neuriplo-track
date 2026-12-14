@@ -3,11 +3,13 @@
 //
 #include "Sort.hpp"
 
+#include <cfloat>
 #include <cmath>
+#include <utility>
 
 // Computes IOU between two bounding boxes
-double get_iou(cv::Rect_<float> bb_test, cv::Rect_<float> bb_gt) {
-    float in = (bb_test & bb_gt).area();
+double get_iou(tracking::RectF bb_test, tracking::RectF bb_gt) {
+    float in = tracking::intersectionArea(bb_test, bb_gt);
     float un = bb_test.area() + bb_gt.area() - in;
 
     if (un < DBL_EPSILON)
@@ -31,9 +33,9 @@ std::vector<TrackingBox> Sort::update(const std::vector<TrackingBox> &detect_fra
 
     ///////////////////////////////////////
     // 1. get predicted locations from existing trackers.
-    std::vector<cv::Rect_<float>> predicted_boxes;
+    std::vector<tracking::RectF> predicted_boxes;
     for (auto it = m_trackers.begin(); it != m_trackers.end();) {
-        cv::Rect_<float> pBox = (*it).predict();
+        const tracking::RectF pBox = (*it).predict();
         // Check for valid box (non-negative coordinates and finite dimensions)
         if (pBox.x >= 0 && pBox.y >= 0 && pBox.width > 0 && pBox.height > 0 && !std::isnan(pBox.x) &&
             !std::isnan(pBox.y) && !std::isnan(pBox.width) && !std::isnan(pBox.height)) {
@@ -52,7 +54,7 @@ std::vector<TrackingBox> Sort::update(const std::vector<TrackingBox> &detect_fra
     if (track_num == 0) {
         // No active trackers left, bootstrap from current detections
         for (unsigned int i = 0; i < detect_num; ++i) {
-            m_trackers.emplace_back(detect_frame_data[i].box);
+            m_trackers.push_back(KalmanTracker(detect_frame_data[i].box));
         }
         return std::vector<TrackingBox>{};
     }
@@ -115,7 +117,7 @@ std::vector<TrackingBox> Sort::update(const std::vector<TrackingBox> &detect_fra
     }
 
     // filter out matched with low IOU
-    std::vector<cv::Point> matched_pairs;
+    std::vector<std::pair<int, int>> matched_pairs;
     for (unsigned int i = 0; i < track_num; ++i) {
         if (assignment[i] == -1) { // pass over invalid values
             continue;
@@ -124,7 +126,7 @@ std::vector<TrackingBox> Sort::update(const std::vector<TrackingBox> &detect_fra
             unmatched_trajectories.insert(i);
             unmatched_detections.insert(assignment[i]);
         } else
-            matched_pairs.push_back(cv::Point(i, assignment[i]));
+            matched_pairs.emplace_back(static_cast<int>(i), assignment[i]);
     }
 
     ///////////////////////////////////////
@@ -133,8 +135,8 @@ std::vector<TrackingBox> Sort::update(const std::vector<TrackingBox> &detect_fra
     // each prediction is corresponding to a tracker
     int detect_index, track_index;
     for (unsigned int i = 0; i < matched_pairs.size(); i++) {
-        track_index = matched_pairs[i].x;
-        detect_index = matched_pairs[i].y;
+        track_index = matched_pairs[i].first;
+        detect_index = matched_pairs[i].second;
         m_trackers[track_index].update(detect_frame_data[detect_index].box);
     }
 
