@@ -6,7 +6,6 @@
 #include "Hungarian.hpp"
 
 #include <cmath>
-#include <opencv2/core/types.hpp> // TODO(opencv-purge part 2): only the Kalman bridge needs it
 
 namespace ocsort {
 namespace {
@@ -18,15 +17,6 @@ constexpr float kPi = 3.14159265358979323846f;
 // expensive stops one of them from displacing a valid pairing elsewhere in the
 // matrix; the post-assignment threshold check then discards them.
 constexpr double kUnmatchableCost = 1e6;
-
-// TODO(opencv-purge part 2): OCSortKalmanTracker still speaks cv types.
-cv::Rect_<float> toTrackerBox(const tracking::RectF &box) {
-    return cv::Rect_<float>(box.x, box.y, box.width, box.height);
-}
-
-tracking::RectF fromTrackerBox(const cv::Rect_<float> &box) {
-    return tracking::RectF{box.x, box.y, box.width, box.height};
-}
 
 float iou(const tracking::RectF &a, const tracking::RectF &b) {
     const float intersection = tracking::intersectionArea(a, b);
@@ -68,12 +58,9 @@ void OCSort::associateWithMomentum(const std::vector<DetectionBox> &detections,
 
     for (size_t i = 0; i < track_num; ++i) {
         const OCSortKalmanTracker &tracker = *trackers_[i];
-        // TODO(opencv-purge part 2): the tracker still exposes a cv::Point2f.
-        const cv::Point2f &velocity_raw = tracker.velocityDirection();
-        const tracking::PointF velocity{velocity_raw.x, velocity_raw.y};
+        const tracking::PointF &velocity = tracker.velocityDirection();
         const bool has_direction = tracker.hasObservation() && (velocity.x != 0.0f || velocity.y != 0.0f);
-        // TODO(opencv-purge part 2): lastObservation() still returns a cv box.
-        const tracking::PointF previous = center(fromTrackerBox(tracker.lastObservation()));
+        const tracking::PointF previous = center(tracker.lastObservation());
 
         for (size_t j = 0; j < detect_num; ++j) {
             // With a mask weight the overlap that both the cost and the
@@ -138,9 +125,8 @@ void OCSort::associateWithObservations(const std::vector<DetectionBox> &detectio
                                        std::vector<bool> &detection_matched) const {
     std::vector<size_t> track_indices;
     for (size_t i = 0; i < trackers_.size(); ++i) {
-        // TODO(opencv-purge part 2): lastObservation() still returns a cv box.
         if (detection_for_track[i] < 0 && trackers_[i]->hasObservation() &&
-            isUsableBox(fromTrackerBox(trackers_[i]->lastObservation()))) {
+            isUsableBox(trackers_[i]->lastObservation())) {
             track_indices.push_back(i);
         }
     }
@@ -163,8 +149,7 @@ void OCSort::associateWithObservations(const std::vector<DetectionBox> &detectio
 
     for (size_t i = 0; i < track_indices.size(); ++i) {
         const OCSortKalmanTracker &tracker = *trackers_[track_indices[i]];
-        // TODO(opencv-purge part 2): lastObservation() still returns a cv box.
-        const tracking::RectF observation = fromTrackerBox(tracker.lastObservation());
+        const tracking::RectF &observation = tracker.lastObservation();
         for (size_t j = 0; j < detection_indices.size(); ++j) {
             const DetectionBox &detection = detections[detection_indices[j]];
             iou_matrix[i][j] = tracking::blendOverlap(iou(observation, detection.box), tracker.lastMask(),
@@ -206,8 +191,7 @@ std::vector<TrackBox> OCSort::update(const std::vector<DetectionBox> &detections
     std::vector<tracking::RectF> predictions;
     predictions.reserve(trackers_.size());
     for (auto it = trackers_.begin(); it != trackers_.end();) {
-        // TODO(opencv-purge part 2): predict() still returns a cv box.
-        const tracking::RectF predicted = fromTrackerBox((*it)->predict());
+        const tracking::RectF predicted = (*it)->predict();
         if (isUsableBox(predicted)) {
             predictions.push_back(predicted);
             ++it;
@@ -225,8 +209,7 @@ std::vector<TrackBox> OCSort::update(const std::vector<DetectionBox> &detections
     for (size_t i = 0; i < trackers_.size(); ++i) {
         if (detection_for_track[i] >= 0) {
             const DetectionBox &detection = dets[static_cast<size_t>(detection_for_track[i])];
-            // TODO(opencv-purge part 2): update() still takes a cv box.
-            trackers_[i]->update(toTrackerBox(detection.box), detection.score, detection.mask);
+            trackers_[i]->update(detection.box, detection.score, detection.mask);
             trackers_[i]->class_id = detection.class_id;
         } else {
             trackers_[i]->markMissed();
@@ -235,9 +218,8 @@ std::vector<TrackBox> OCSort::update(const std::vector<DetectionBox> &detections
 
     for (size_t j = 0; j < dets.size(); ++j) {
         if (!detection_matched[j]) {
-            // TODO(opencv-purge part 2): the tracker constructor still takes a cv box.
-            trackers_.push_back(std::make_unique<OCSortKalmanTracker>(toTrackerBox(dets[j].box), dets[j].score,
-                                                                      dets[j].class_id, delta_t_, dets[j].mask));
+            trackers_.push_back(std::make_unique<OCSortKalmanTracker>(dets[j].box, dets[j].score, dets[j].class_id,
+                                                                      delta_t_, dets[j].mask));
         }
     }
 
@@ -247,8 +229,7 @@ std::vector<TrackBox> OCSort::update(const std::vector<DetectionBox> &detections
         if (tracker.time_since_update < 1 && (tracker.hit_streak >= min_hits_ || frame_count_ <= min_hits_)) {
             TrackBox track;
             track.id = tracker.id + 1;
-            // TODO(opencv-purge part 2): outputBox() still returns a cv box.
-            track.box = fromTrackerBox(tracker.outputBox());
+            track.box = tracker.outputBox();
             track.score = tracker.score;
             track.class_id = tracker.class_id;
             output.push_back(track);

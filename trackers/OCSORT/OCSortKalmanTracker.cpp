@@ -11,7 +11,7 @@ int OCSortKalmanTracker::id_counter_ = 0;
 
 void OCSortKalmanTracker::resetIdCounter() { id_counter_ = 0; }
 
-OCSortKalmanTracker::OCSortKalmanTracker(const cv::Rect_<float> &box, float det_score, int det_class_id, int delta_t,
+OCSortKalmanTracker::OCSortKalmanTracker(const tracking::RectF &box, float det_score, int det_class_id, int delta_t,
                                          const tracking::MaskRegion &mask)
     : score(det_score), class_id(det_class_id), last_mask_(mask), delta_t_(delta_t > 0 ? delta_t : 1) {
     initKalmanFilter(box);
@@ -25,30 +25,14 @@ OCSortKalmanTracker::OCSortKalmanTracker(const cv::Rect_<float> &box, float det_
 }
 
 // Same constant-velocity model as SORT: state is [cx, cy, s, r, dcx, dcy, ds].
-void OCSortKalmanTracker::initKalmanFilter(const cv::Rect_<float> &box) {
-    constexpr int stateNum = 7;
-    constexpr int measureNum = 4;
-    kf_ = cv::KalmanFilter(stateNum, measureNum, 0);
-
-    measurement_ = cv::Mat::zeros(measureNum, 1, CV_32F);
-
-    kf_.transitionMatrix =
-        (cv::Mat_<float>(stateNum, stateNum) << 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0,
-         1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1);
-
-    cv::setIdentity(kf_.measurementMatrix);
-    cv::setIdentity(kf_.processNoiseCov, cv::Scalar::all(1e-2));
-    cv::setIdentity(kf_.measurementNoiseCov, cv::Scalar::all(1e-1));
-    cv::setIdentity(kf_.errorCovPost, cv::Scalar::all(1));
-
-    kf_.statePost.at<float>(0, 0) = box.x + box.width / 2;
-    kf_.statePost.at<float>(1, 0) = box.y + box.height / 2;
-    kf_.statePost.at<float>(2, 0) = box.area();
-    kf_.statePost.at<float>(3, 0) = box.height > 0.0f ? box.width / box.height : 1.0f;
+void OCSortKalmanTracker::initKalmanFilter(const tracking::RectF &box) {
+    kf_.setState(tracking::BoxKalmanFilter::StateVector{box.x + box.width / 2, box.y + box.height / 2, box.area(),
+                                                        box.height > 0.0f ? box.width / box.height : 1.0f, 0.0f, 0.0f,
+                                                        0.0f});
 }
 
-cv::Rect_<float> OCSortKalmanTracker::predict() {
-    const cv::Mat p = kf_.predict();
+tracking::RectF OCSortKalmanTracker::predict() {
+    const tracking::BoxKalmanFilter::StateVector p = kf_.predict();
     age += 1;
 
     if (time_since_update > 0) {
@@ -56,7 +40,7 @@ cv::Rect_<float> OCSortKalmanTracker::predict() {
     }
     time_since_update += 1;
 
-    return boxFromState(p.at<float>(0, 0), p.at<float>(1, 0), p.at<float>(2, 0), p.at<float>(3, 0));
+    return boxFromState(p(0), p(1), p(2), p(3));
 }
 
 void OCSortKalmanTracker::markMissed() {
@@ -69,31 +53,28 @@ void OCSortKalmanTracker::markMissed() {
 }
 
 void OCSortKalmanTracker::rememberObservationState() {
-    state_at_observation_ = kf_.statePost.clone();
-    covariance_at_observation_ = kf_.errorCovPost.clone();
+    state_at_observation_ = kf_.state();
+    covariance_at_observation_ = kf_.errorCovariance();
+    has_observation_state_ = true;
 }
 
-void OCSortKalmanTracker::correct(const cv::Rect_<float> &box) {
-    measurement_.at<float>(0, 0) = box.x + box.width / 2;
-    measurement_.at<float>(1, 0) = box.y + box.height / 2;
-    measurement_.at<float>(2, 0) = box.area();
-    measurement_.at<float>(3, 0) = box.height > 0.0f ? box.width / box.height : 1.0f;
-
-    kf_.correct(measurement_);
+void OCSortKalmanTracker::correct(const tracking::RectF &box) {
+    kf_.correct(tracking::BoxKalmanFilter::MeasurementVector{box.x + box.width / 2, box.y + box.height / 2, box.area(),
+                                                             box.height > 0.0f ? box.width / box.height : 1.0f});
 }
 
-void OCSortKalmanTracker::update(const cv::Rect_<float> &box, float det_score, const tracking::MaskRegion &mask) {
+void OCSortKalmanTracker::update(const tracking::RectF &box, float det_score, const tracking::MaskRegion &mask) {
     last_mask_ = mask;
     update(box, det_score);
 }
 
-void OCSortKalmanTracker::update(const cv::Rect_<float> &box, float det_score) {
+void OCSortKalmanTracker::update(const tracking::RectF &box, float det_score) {
     if (has_observation_) {
         // OCM: estimate the direction of travel from an observation delta_t
         // frames back, falling back to the most recent one. Comparing distant
         // observations makes the direction far less noise-sensitive than
         // comparing consecutive frames.
-        const cv::Rect_<float> *previous = &last_observation_;
+        const tracking::RectF *previous = &last_observation_;
         for (int i = 0; i < delta_t_; ++i) {
             const auto found = observations_.find(age - (delta_t_ - i));
             if (found != observations_.end()) {
@@ -109,7 +90,7 @@ void OCSortKalmanTracker::update(const cv::Rect_<float> &box, float det_score) {
         const float dx = cx2 - cx1;
         const float dy = cy2 - cy1;
         const float norm = std::sqrt(dx * dx + dy * dy);
-        velocity_ = norm > 1e-6f ? cv::Point2f(dx / norm, dy / norm) : cv::Point2f(0.0f, 0.0f);
+        velocity_ = norm > 1e-6f ? tracking::PointF{dx / norm, dy / norm} : tracking::PointF{0.0f, 0.0f};
 
         // ORU: the track just came back after a gap, during which the filter
         // ran on predictions only. Rewind it to the state it had at the last
@@ -117,18 +98,17 @@ void OCSortKalmanTracker::update(const cv::Rect_<float> &box, float det_score) {
         // this observation. Rewinding is the point: replaying on top of the
         // drifted state would keep the prediction-only error, and would also
         // integrate more frames than actually elapsed.
-        if (time_since_update > 1 && !state_at_observation_.empty()) {
+        if (time_since_update > 1 && has_observation_state_) {
             const int steps = time_since_update;
-            kf_.statePost = state_at_observation_.clone();
-            kf_.errorCovPost = covariance_at_observation_.clone();
+            kf_.restore(state_at_observation_, covariance_at_observation_);
 
             for (int i = 1; i < steps; ++i) {
                 const float alpha = static_cast<float>(i) / static_cast<float>(steps);
-                const cv::Rect_<float> virtual_box(
+                const tracking::RectF virtual_box{
                     last_observation_.x + alpha * (box.x - last_observation_.x),
                     last_observation_.y + alpha * (box.y - last_observation_.y),
                     last_observation_.width + alpha * (box.width - last_observation_.width),
-                    last_observation_.height + alpha * (box.height - last_observation_.height));
+                    last_observation_.height + alpha * (box.height - last_observation_.height)};
                 kf_.predict();
                 correct(virtual_box);
             }
@@ -152,17 +132,17 @@ void OCSortKalmanTracker::update(const cv::Rect_<float> &box, float det_score) {
     rememberObservationState();
 }
 
-cv::Rect_<float> OCSortKalmanTracker::state() const {
-    const cv::Mat s = kf_.statePost;
-    return boxFromState(s.at<float>(0, 0), s.at<float>(1, 0), s.at<float>(2, 0), s.at<float>(3, 0));
+tracking::RectF OCSortKalmanTracker::state() const {
+    const tracking::BoxKalmanFilter::StateVector &s = kf_.state();
+    return boxFromState(s(0), s(1), s(2), s(3));
 }
 
-cv::Rect_<float> OCSortKalmanTracker::outputBox() const { return has_observation_ ? last_observation_ : state(); }
+tracking::RectF OCSortKalmanTracker::outputBox() const { return has_observation_ ? last_observation_ : state(); }
 
 // Convert [cx, cy, s, r] back to [x, y, w, h].
-cv::Rect_<float> OCSortKalmanTracker::boxFromState(float cx, float cy, float s, float r) const {
+tracking::RectF OCSortKalmanTracker::boxFromState(float cx, float cy, float s, float r) const {
     if (s <= 0.0f || r <= 0.0f) {
-        return cv::Rect_<float>(0.0f, 0.0f, 0.0f, 0.0f);
+        return tracking::RectF{};
     }
 
     const float w = std::sqrt(s * r);
@@ -177,7 +157,7 @@ cv::Rect_<float> OCSortKalmanTracker::boxFromState(float cx, float cy, float s, 
         y = 0;
     }
 
-    return cv::Rect_<float>(x, y, w, h);
+    return tracking::RectF{x, y, w, h};
 }
 
 } // namespace ocsort
