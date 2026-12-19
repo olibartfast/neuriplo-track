@@ -4,7 +4,7 @@ Guidance for AI coding agents working in this repository.
 
 ## Project Overview
 
-**neuriplo-track** is a C++20 multi-object tracking framework that combines detection (via [neuriplo](https://github.com/olibartfast/neuriplo) + [neuriplo-tasks](https://github.com/olibartfast/neuriplo-tasks)) with tracking algorithms SORT, ByteTrack, BoTSORT, OC-SORT, and C-BIoU.
+**neuriplo-track** is a C++20 multi-object tracking framework that combines detection (via [neuriplo](https://github.com/neuriplo/neuriplo) + [neuriplo-tasks](https://github.com/neuriplo/neuriplo-tasks)) with tracking algorithms SORT, ByteTrack, BoTSORT, OC-SORT, and C-BIoU.
 
 ## Repository Layout
 
@@ -30,7 +30,7 @@ cmake -DDEFAULT_BACKEND=ONNX_RUNTIME -DCMAKE_BUILD_TYPE=Release ..
 cmake --build . -j$(nproc)
 ```
 
-Inference backends: `OPENCV_DNN` (default, no extra setup), `ONNX_RUNTIME`, `TENSORRT`, `LIBTORCH`, `OPENVINO`, `LIBTENSORFLOW`. ONNX Runtime setup follows [neuriplo](https://github.com/olibartfast/neuriplo).
+Inference backends: `OPENCV_DNN` (default, no extra setup), `ONNX_RUNTIME`, `TENSORRT`, `LIBTORCH`, `OPENVINO`, `LIBTENSORFLOW`. ONNX Runtime setup follows [neuriplo](https://github.com/neuriplo/neuriplo).
 
 Optional flags: `BUILD_ONLY_LIB=ON` (trackers library only), `WERROR=ON` (strict warnings).
 
