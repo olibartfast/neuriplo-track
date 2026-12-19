@@ -3,17 +3,17 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![C++20](https://img.shields.io/badge/C++-20-blue.svg)](https://isocpp.org/std/the-standard)
 
-C++ framework for multi-object tracking, integrating state-of-the-art tracking algorithms (SORT, ByteTrack, BoTSORT, OC-SORT, C-BIoU) with the [neuriplo-tasks](https://github.com/olibartfast/neuriplo-tasks) and [neuriplo](https://github.com/olibartfast/neuriplo) libraries for real-time object detection and tracking.
+C++ framework for multi-object tracking, integrating state-of-the-art tracking algorithms (SORT, ByteTrack, BoTSORT, OC-SORT, C-BIoU) with the [neuriplo-tasks](https://github.com/neuriplo/neuriplo-tasks) and [neuriplo](https://github.com/neuriplo/neuriplo) libraries for real-time object detection and tracking.
 
 ## Key Features
 
 - **Multiple Tracking Algorithms**: SORT, ByteTrack, BoTSORT, OC-SORT, and C-BIoU
 - **Mask-Conditioned Association**: with a segmentation model, OC-SORT and C-BIoU can associate on mask overlap instead of box overlap
-- **Switchable Inference Backends**: OpenCV DNN, ONNX Runtime, TensorRT, LibTorch, OpenVINO (via [neuriplo](https://github.com/olibartfast/neuriplo))
+- **Switchable Inference Backends**: OpenCV DNN, ONNX Runtime, TensorRT, LibTorch, OpenVINO (via [neuriplo](https://github.com/neuriplo/neuriplo))
 - **Multiple Detection Models**: YOLO series (v4->26), RT-DETR, D-FINE, and more
 - **Modular Architecture**: Trackers library can be built independently
 - **Docker Deployment Ready**: Container support for easy deployment
-- **Fetched Dependencies**: Bundles [neuriplo-tasks](https://github.com/olibartfast/neuriplo-tasks) (common tasks/types), [neuriplo](https://github.com/olibartfast/neuriplo) (inference engine), and ByteTrack via FetchContent. All the fetched dependencies will be downloaded inside the `build/_deps` directory.
+- **Fetched Dependencies**: Bundles [neuriplo-tasks](https://github.com/neuriplo/neuriplo-tasks) (common tasks/types), [neuriplo](https://github.com/neuriplo/neuriplo) (inference engine), and ByteTrack via FetchContent. All the fetched dependencies will be downloaded inside the `build/_deps` directory.
 
 ## Requirements
 
@@ -36,11 +36,11 @@ C++ framework for multi-object tracking, integrating state-of-the-art tracking a
 ### Dependency Management
 
 This project automatically fetches:
-- **[neuriplo-tasks](https://github.com/olibartfast/neuriplo-tasks)**: Core computer vision tasks and types
-- **[neuriplo](https://github.com/olibartfast/neuriplo)**: Unified neural inference interface
+- **[neuriplo-tasks](https://github.com/neuriplo/neuriplo-tasks)**: Core computer vision tasks and types
+- **[neuriplo](https://github.com/neuriplo/neuriplo)**: Unified neural inference interface
 - **[ByteTrack-cpp](https://github.com/Vertical-Beach/ByteTrack-cpp)**: ByteTrack implementation
 
-For inference backend setup (ONNX Runtime, TensorRT, etc.), refer to the [neuriplo setup guide](https://github.com/olibartfast/neuriplo#-requirements).
+For inference backend setup (ONNX Runtime, TensorRT, etc.), refer to the [neuriplo setup guide](https://github.com/neuriplo/neuriplo#-requirements).
 
 #### Quick Setup
 ```bash
@@ -69,7 +69,7 @@ Replace `<backend>` with:
 - `OPENVINO`
 - `LIBTENSORFLOW`
 
-See [neuriplo documentation](https://github.com/olibartfast/neuriplo) for backend setup details.
+See [neuriplo documentation](https://github.com/neuriplo/neuriplo) for backend setup details.
 
 ## Usage
 
@@ -394,7 +394,7 @@ neuriplo-track/
 
 ## Support
 
-- Open an [issue](https://github.com/olibartfast/neuriplo-track/issues) for bug reports or feature requests
+- Open an [issue](https://github.com/neuriplo/neuriplo-track/issues) for bug reports or feature requests
 - Contributions, corrections, and suggestions are welcome
 
 

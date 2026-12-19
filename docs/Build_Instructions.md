@@ -26,7 +26,7 @@ sudo apt install -y \
 ### Quick Start
 ```bash
 # Clone repository
-git clone https://github.com/olibartfast/neuriplo-track.git
+git clone https://github.com/neuriplo/neuriplo-track.git
 cd neuriplo-track
 
 # Check dependencies
@@ -78,14 +78,14 @@ cmake -DDEFAULT_BACKEND=OPENCV_DNN ..
 ```bash
 cmake -DDEFAULT_BACKEND=ONNX_RUNTIME ..
 ```
-- Setup required: See [neuriplo docs](https://github.com/olibartfast/neuriplo)
+- Setup required: See [neuriplo docs](https://github.com/neuriplo/neuriplo)
 - CPU and GPU support available
 
 #### TensorRT
 ```bash
 cmake -DDEFAULT_BACKEND=TENSORRT ..
 ```
-- Setup required: See [neuriplo docs](https://github.com/olibartfast/neuriplo)
+- Setup required: See [neuriplo docs](https://github.com/neuriplo/neuriplo)
 - Best performance on NVIDIA GPUs
 - Requires TensorRT installation
 
@@ -93,19 +93,19 @@ cmake -DDEFAULT_BACKEND=TENSORRT ..
 ```bash
 cmake -DDEFAULT_BACKEND=LIBTORCH ..
 ```
-- Setup required: See [neuriplo docs](https://github.com/olibartfast/neuriplo)
+- Setup required: See [neuriplo docs](https://github.com/neuriplo/neuriplo)
 - PyTorch backend for inference
 
 #### OpenVINO
 ```bash
 cmake -DDEFAULT_BACKEND=OPENVINO ..
 ```
-- Setup required: See [neuriplo docs](https://github.com/olibartfast/neuriplo)
+- Setup required: See [neuriplo docs](https://github.com/neuriplo/neuriplo)
 - Optimized for Intel hardware
 
 ## Inference Backend Setup
 
-For detailed instructions on setting up specific inference backends, refer to the [neuriplo documentation](https://github.com/olibartfast/neuriplo#-requirements).
+For detailed instructions on setting up specific inference backends, refer to the [neuriplo documentation](https://github.com/neuriplo/neuriplo#-requirements).
 
 ### Quick Backend Setup
 ```bash
@@ -192,7 +192,7 @@ cmake -DDEFAULT_BACKEND=ONNX_RUNTIME ..
 
 ### Getting More Help
 
-- Check [neuriplo issues](https://github.com/olibartfast/neuriplo/issues)
+- Check [neuriplo issues](https://github.com/neuriplo/neuriplo/issues)
 - Open an issue on this repository
 - Review CMake output for specific error messages
 

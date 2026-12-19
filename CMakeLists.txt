@@ -182,7 +182,7 @@ endif()
 
 FetchContent_Declare(
     neuriplo-tasks
-    GIT_REPOSITORY https://github.com/olibartfast/neuriplo-tasks.git
+    GIT_REPOSITORY https://github.com/neuriplo/neuriplo-tasks.git
     GIT_TAG        ${NEURIPLO_TASKS_VERSION}
 )
 FetchContent_MakeAvailable(neuriplo-tasks)
@@ -204,7 +204,7 @@ endif()
 
 FetchContent_Declare(
     neuriplo
-    GIT_REPOSITORY https://github.com/olibartfast/neuriplo.git
+    GIT_REPOSITORY https://github.com/neuriplo/neuriplo.git
     GIT_TAG        ${NEURIPLO_VERSION}
 )
 FetchContent_MakeAvailable(neuriplo)
